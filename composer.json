@@ -1,0 +1,27 @@
+{
+    "name": "hamidullo/laravel-ai-log-analyzer",
+    "description": "AI powered Laravel error analyzer with Telegram notifications.",
+    "type": "library",
+    "license": "MIT",
+    "autoload": {
+        "psr-4": {
+            "Hamidullo\\AILogAnalyzer\\": "src/"
+        }
+    },
+    "authors": [
+        {
+            "name": "Hamidullo Rahmonberdiyev"
+        }
+    ],
+    "require": {
+        "php": "^8.2",
+        "illuminate/support": "^10.0|^11.0"
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Hamidullo\\AILogAnalyzer\\AILogAnalyzerServiceProvider"
+            ]
+        }
+    }
+}
