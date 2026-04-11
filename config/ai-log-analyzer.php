@@ -5,6 +5,12 @@ declare(strict_types=1);
 return [
     'enabled' => (bool) env('AI_LOG_ANALYZER_ENABLED', false),
 
+    /*
+    | AI reply language. Defaults to APP_LOCALE. When "en", Uzbek questions still get Uzbek replies.
+    | Examples: en, uz, ru
+    */
+    'locale' => env('AI_LOG_ANALYZER_LOCALE', env('APP_LOCALE', 'en')),
+
     'ai' => [
         'provider' => env('AI_PROVIDER', 'ollama'),
     ],
@@ -20,7 +26,7 @@ return [
 
         'anthropic' => [
             'api_key' => env('ANTHROPIC_API_KEY'),
-            'model' => env('ANTHROPIC_MODEL', 'claude-3-5-sonnet-20241022'),
+            'model' => env('ANTHROPIC_MODEL', 'claude-sonnet-4-20250514'),
             'base_url' => env('ANTHROPIC_BASE_URL', 'https://api.anthropic.com/v1'),
             'anthropic_version' => env('ANTHROPIC_VERSION', '2023-06-01'),
             'max_tokens' => (int) env('ANTHROPIC_MAX_TOKENS', 4096),
@@ -30,7 +36,7 @@ return [
 
         'cohere' => [
             'api_key' => env('COHERE_API_KEY'),
-            'model' => env('COHERE_MODEL', 'command-r-plus'),
+            'model' => env('COHERE_MODEL', 'command-r-plus-08-2024'),
             'base_url' => env('COHERE_BASE_URL', 'https://api.cohere.ai/v1'),
             'timeout' => (int) env('COHERE_TIMEOUT', 60),
             'max_prompt_chars' => (int) env('COHERE_MAX_PROMPT_CHARS', 12000),
@@ -38,7 +44,7 @@ return [
 
         'gemini' => [
             'api_key' => env('GEMINI_API_KEY'),
-            'model' => env('GEMINI_MODEL', 'gemini-1.5-flash'),
+            'model' => env('GEMINI_MODEL', 'gemini-2.5-flash'),
             'base_url' => env('GEMINI_BASE_URL', 'https://generativelanguage.googleapis.com/v1beta'),
             'timeout' => (int) env('GEMINI_TIMEOUT', 60),
             'max_prompt_chars' => (int) env('GEMINI_MAX_PROMPT_CHARS', 12000),
@@ -54,7 +60,7 @@ return [
 
         'xai' => [
             'api_key' => env('XAI_API_KEY'),
-            'model' => env('XAI_MODEL', 'grok-2-latest'),
+            'model' => env('XAI_MODEL', 'grok-3-mini'),
             'base_url' => env('XAI_BASE_URL', 'https://api.x.ai/v1'),
             'timeout' => (int) env('XAI_TIMEOUT', 60),
             'max_prompt_chars' => (int) env('XAI_MAX_PROMPT_CHARS', 12000),
@@ -62,7 +68,7 @@ return [
 
         'ollama' => [
             'url' => rtrim((string) env('OLLAMA_URL', 'http://127.0.0.1:11434'), '/'),
-            'model' => env('OLLAMA_MODEL', 'phi3'),
+            'model' => env('OLLAMA_MODEL', 'llama3.2'),
             'api_key' => env('OLLAMA_API_KEY'),
             'timeout' => (int) env('OLLAMA_TIMEOUT', 60),
             'max_prompt_chars' => (int) env('OLLAMA_MAX_PROMPT_CHARS', 12000),

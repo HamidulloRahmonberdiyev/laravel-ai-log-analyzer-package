@@ -37,7 +37,7 @@ final class GeminiDriver implements AIProvider
     private function generate(string $system, string $userText, string $emptyLabel): string
     {
         $apiKey = $this->requireApiKey();
-        $modelId = str_replace('models/', '', ltrim((string) ($this->config['model'] ?? 'gemini-1.5-flash'), '/'));
+        $modelId = str_replace('models/', '', ltrim((string) ($this->config['model'] ?? 'gemini-2.5-flash'), '/'));
         $baseUrl = rtrim((string) ($this->config['base_url'] ?? 'https://generativelanguage.googleapis.com/v1beta'), '/');
         $timeout = (int) ($this->config['timeout'] ?? 60);
 

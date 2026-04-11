@@ -51,7 +51,7 @@ final class AnthropicDriver implements AIProvider
                 ->timeout($timeout)
                 ->connectTimeout(min(10, $timeout))
                 ->post($baseUrl . '/messages', [
-                    'model' => (string) ($this->config['model'] ?? 'claude-3-5-sonnet-20241022'),
+                    'model' => (string) ($this->config['model'] ?? 'claude-sonnet-4-20250514'),
                     'max_tokens' => $maxTokens,
                     'system' => $system,
                     'messages' => [

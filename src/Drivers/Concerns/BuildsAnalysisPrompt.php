@@ -4,13 +4,55 @@ declare(strict_types=1);
 
 namespace Hamidullo\AILogAnalyzer\Drivers\Concerns;
 
+use Hamidullo\AILogAnalyzer\Support\ResponseLanguageDirective;
+use Illuminate\Support\Facades\Config;
 use Throwable;
 
 trait BuildsAnalysisPrompt
 {
     private function defaultAnalysisSystemPrompt(): string
     {
-        return 'You are a senior PHP/Laravel engineer. Analyze the log entry briefly: likely cause, severity, and concrete next steps. Reply in plain text, under 4000 characters.';
+        $lang = $this->responseLanguageParagraph();
+
+        return "You are a senior PHP/Laravel engineer. Analyze the log entry briefly: likely cause, severity, and concrete next steps. Reply in plain text, under 4000 characters.\n\n{$lang}";
+    }
+
+    private function debuggingChatSystemPrompt(): string
+    {
+        $lang = $this->responseLanguageParagraph();
+        $headings = ResponseLanguageDirective::debuggingHeadingsHint();
+
+        return <<<PROMPT
+You are an expert Laravel/PHP debugging assistant. The developer asks a question; you also receive an optional recent log excerpt and a list of migration filenames from their project.
+
+Answer in plain text. Use this structure and these exact section titles (or their localized equivalents per the language rule below):
+
+Possible cause:
+<short, concrete hypothesis — schema, code path, config, or environment>
+
+Recent errors show:
+<quote or summarize relevant lines from the log excerpt; if the excerpt is empty or unrelated, say so clearly>
+
+Check migration:
+<one or more migration basenames from the provided list that plausibly relate to the issue, or "none" / what to search for if none fit>
+
+{$headings}
+
+If evidence is insufficient, say what to run or inspect next (e.g. php artisan migrate:status, tinker, DB schema). Stay under 6000 characters.
+
+{$lang}
+PROMPT;
+    }
+
+    private function responseLanguageParagraph(): string
+    {
+        $configured = Config::get('ai-log-analyzer.locale');
+        $app = Config::get('app.locale', 'en');
+
+        return ResponseLanguageDirective::forLocale(
+            is_string($configured) ? $configured : null,
+            is_string($app) ? $app : 'en'
+        );
     }
 
     private function buildUserContent(string $error, array $context): string
@@ -51,26 +93,6 @@ PROMPT;
         }
 
         return substr($text, 0, $maxChars) . "\n… [truncated]";
-    }
-
-    private function debuggingChatSystemPrompt(): string
-    {
-        return <<<'PROMPT'
-You are an expert Laravel/PHP debugging assistant. The developer asks a question; you also receive an optional recent log excerpt and a list of migration filenames from their project.
-
-Answer in plain text. Use this structure and these exact section titles:
-
-Possible cause:
-<short, concrete hypothesis — schema, code path, config, or environment>
-
-Recent errors show:
-<quote or summarize relevant lines from the log excerpt; if the excerpt is empty or unrelated, say so clearly>
-
-Check migration:
-<one or more migration basenames from the provided list that plausibly relate to the issue, or "none" / what to search for if none fit>
-
-If evidence is insufficient, say what to run or inspect next (e.g. php artisan migrate:status, tinker, DB schema). Stay under 6000 characters.
-PROMPT;
     }
 
     private function buildDebuggingChatUserMessage(string $question, array $context): string

@@ -105,7 +105,7 @@ final class OllamaDriver implements AIProvider
 
     private function model(): string
     {
-        return (string) ($this->config['model'] ?? 'phi3');
+        return (string) ($this->config['model'] ?? 'llama3.2');
     }
 
     private function maxPromptChars(): int

@@ -48,7 +48,7 @@ final class CohereDriver implements AIProvider
                 ->timeout($timeout)
                 ->connectTimeout(min(10, $timeout))
                 ->post($baseUrl . '/chat', [
-                    'model' => (string) ($this->config['model'] ?? 'command-r-plus'),
+                    'model' => (string) ($this->config['model'] ?? 'command-r-plus-08-2024'),
                     'message' => $message,
                 ]);
         } catch (Throwable $e) {

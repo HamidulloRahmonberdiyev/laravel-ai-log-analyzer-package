@@ -100,6 +100,15 @@ Main file: `config/ai-log-analyzer.php` (all keys are overridable via `env()` as
 |-----|-------------|
 | `AI_LOG_ANALYZER_ENABLED` | `true` enables log listeners and analysis pipeline. |
 
+### AI response language
+
+| Env / config | Description |
+|--------------|-------------|
+| `AI_LOG_ANALYZER_LOCALE` | Optional. Defaults to `APP_LOCALE` (then `en`). Controls the primary language for AI replies. |
+| `config('ai-log-analyzer.locale')` | Same value; set via env or published config. |
+
+When the locale is **`en`**, the model is still instructed to answer **fully in Uzbek** if the question or log text is clearly in Uzbek. For any other locale (e.g. `uz`), the model answers entirely in that language.
+
 ### AI provider
 
 | Env | Description |
@@ -113,9 +122,22 @@ Provider-specific variables are listed under `providers.*` in the config file (e
 - **OpenAI / Mistral / xAI** — OpenAI-compatible `POST /v1/chat/completions` (set `*_BASE_URL` and `*_API_KEY` as documented in config).
 - **Anthropic** — Claude Messages API.
 - **Cohere** — Chat API.
-- **Gemini** — Google Generative Language API (`generateContent`).
+- **Gemini** — Google Generative Language API (`generateContent`). Default model: `gemini-2.5-flash` (`GEMINI_MODEL`). Google changes model IDs over time; use `GET https://generativelanguage.googleapis.com/v1beta/models?key=YOUR_KEY` to list IDs that support `generateContent`.
 - **Ollama** — Local `/api/generate` for log analysis; `/api/chat` for debugging chat. Optional bearer token for cloud/Ollama setups.
 - **Jina / VoyageAI / ElevenLabs** — Treated as **OpenAI-compatible** chat clients: you **must** set `*_BASE_URL` to an endpoint that implements `POST .../v1/chat/completions` (e.g. a gateway or proxy). Keys alone are not enough if those vendors do not expose that API.
+
+### Default models (override with `*_MODEL` env vars)
+
+| Provider | Default model | Notes |
+|----------|----------------|--------|
+| OpenAI | `gpt-4o-mini` | |
+| Anthropic | `claude-sonnet-4-20250514` | Claude Messages API; older IDs still work if your key supports them. |
+| Cohere | `command-r-plus-08-2024` | Replaces deprecated `command-r-plus` alias (see [Cohere changelog](https://docs.cohere.com/changelog)). |
+| Gemini | `gemini-2.5-flash` | Use Google’s ListModels if you get 404. |
+| Mistral | `mistral-small-latest` | Alias to current small model. |
+| xAI | `grok-3-mini` | Fast/cheap; use `grok-3` or other IDs from [xAI docs](https://docs.x.ai/) if needed. |
+| Ollama | `llama3.2` | Run `ollama pull llama3.2` (or set `OLLAMA_MODEL` to any tag you have). |
+| Jina / VoyageAI / ElevenLabs | `gpt-4o-mini` | Placeholder until you point `*_BASE_URL` at an OpenAI-compatible gateway. |
 
 ### Telegram
 

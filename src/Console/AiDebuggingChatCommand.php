@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hamidullo\AILogAnalyzer\Console;
 
 use Hamidullo\AILogAnalyzer\Application\DebuggingChatService;
+use Hamidullo\AILogAnalyzer\Support\DebuggingChatConsolePresenter;
 use Illuminate\Console\Command;
 use Throwable;
 
@@ -21,7 +22,8 @@ final class AiDebuggingChatCommand extends Command
         $q = is_array($parts) ? trim(implode(' ', $parts)) : trim((string) $parts);
 
         try {
-            $this->line($debuggingChatService->ask($q));
+            $answer = $debuggingChatService->ask($q);
+            $this->line(DebuggingChatConsolePresenter::format($answer));
         } catch (Throwable $e) {
             $this->error($e->getMessage());
 
