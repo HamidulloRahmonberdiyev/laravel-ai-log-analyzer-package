@@ -6,13 +6,18 @@ namespace Hamidullo\AILogAnalyzer\Notifications;
 
 use Hamidullo\AILogAnalyzer\Config\PackageConfig;
 use Hamidullo\AILogAnalyzer\Contracts\Notification\NotificationSenderInterface;
-use Hamidullo\AILogAnalyzer\Support\InternalLogger;
-use Illuminate\Support\Facades\Http;
-use Throwable;
+use Hamidullo\AILogAnalyzer\Infrastructure\Telegram\TelegramApiClient;
+use Illuminate\Contracts\Config\Repository;
 
 final class TelegramNotificationSender implements NotificationSenderInterface
 {
     private const TELEGRAM_MAX_MESSAGE_CHARS = 4096;
+
+    public function __construct(
+        private readonly TelegramApiClient $telegram,
+        private readonly Repository $configRepository,
+    ) {
+    }
 
     public function send(string $body, PackageConfig $config): void
     {
@@ -28,28 +33,18 @@ final class TelegramNotificationSender implements NotificationSenderInterface
         $isHtml = $this->looksLikeTelegramHtml($body);
         $safeText = $isHtml ? $this->capTelegramHtml($body) : $this->truncatePlain($body);
 
+        $share = (bool) $this->configRepository->get('ai-log-analyzer.telegram.share_button_enabled', true);
+
         foreach ($this->chunkMessage($safeText, $isHtml) as $index => $chunk) {
-            try {
-                $payload = [
-                    'chat_id' => $config->telegramChatId,
-                    'text' => $chunk,
-                    'disable_web_page_preview' => true,
-                ];
-                if ($isHtml && $index === 0) {
-                    $payload['parse_mode'] = 'HTML';
-                }
-
-                $response = Http::asForm()
-                    ->timeout($timeout)
-                    ->connectTimeout(min(10, $timeout))
-                    ->post('https://api.telegram.org/bot' . $config->telegramBotToken . '/sendMessage', $payload);
-
-                if (! $response->successful()) {
-                    InternalLogger::log('Telegram HTTP error: ' . $response->status() . ' ' . $response->body());
-                }
-            } catch (Throwable $e) {
-                InternalLogger::log('Telegram request failed: ' . $e->getMessage());
-            }
+            $parseMode = ($isHtml && $index === 0) ? 'HTML' : null;
+            $this->telegram->sendMessage(
+                $config->telegramBotToken,
+                $config->telegramChatId,
+                $chunk,
+                $timeout,
+                $parseMode,
+                $share,
+            );
         }
     }
 

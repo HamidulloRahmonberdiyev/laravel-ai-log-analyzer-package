@@ -117,6 +117,13 @@ return [
         'bot_token' => env('TELEGRAM_BOT_TOKEN'),
         'chat_id' => env('TELEGRAM_CHAT_ID'),
         'timeout' => (int) env('TELEGRAM_TIMEOUT', 15),
+        'share_button_enabled' => (bool) env('TELEGRAM_SHARE_BUTTON_ENABLED', true),
+        'webhook' => [
+            'enabled' => (bool) env('TELEGRAM_WEBHOOK_ENABLED', true),
+            'path' => env('TELEGRAM_WEBHOOK_PATH', 'ai-log-analyzer/telegram/webhook'),
+            'secret' => env('TELEGRAM_WEBHOOK_SECRET'),
+            'register_on_boot' => (bool) env('TELEGRAM_WEBHOOK_REGISTER_ON_BOOT', true),
+        ],
     ],
 
     'queue' => [
