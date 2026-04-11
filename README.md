@@ -6,6 +6,22 @@ AI-powered analysis of Laravel log entries with optional **Telegram** delivery, 
 
 ---
 
+## Table of contents
+
+- [Installation](#installation)
+- [Quick start](#quick-start)
+- [Features](#features)
+- [Configuration](#configuration)
+- [Telegram](#telegram)
+- [Telegram webhook (bot replies)](#telegram-webhook-bot-replies)
+- [Queue](#queue)
+- [AI Debugging Chat](#ai-debugging-chat)
+- [Programmatic entry point](#programmatic-entry-point)
+- [Security & privacy](#security--privacy)
+- [License](#license)
+
+---
+
 ## Installation
 
 ```bash
@@ -24,13 +40,23 @@ If Composer reports **no stable release** matching `minimum-stability: stable`, 
 
 The package auto-registers `Hamidullo\AILogAnalyzer\AILogAnalyzerServiceProvider` via Laravel’s package discovery.
 
-Publish the configuration (optional but recommended):
+### Publish files (optional)
+
+Configuration (recommended):
 
 ```bash
 php artisan vendor:publish --tag=ai-log-analyzer-config
 ```
 
 This copies `config/ai-log-analyzer.php` into your application.
+
+Routes are loaded automatically from the package. To **copy** the route file into your app as a starting point for customization:
+
+```bash
+php artisan vendor:publish --tag=ai-log-analyzer-routes
+```
+
+This creates `routes/ai-log-analyzer-telegram.php`. The package still registers its own routes, so do not `require` the published file unless you change the package or avoid duplicate paths—use the copy as a reference or after you align registration (e.g. fork/private fork). For most apps the default package routes are enough.
 
 ---
 
@@ -60,16 +86,13 @@ This copies `config/ai-log-analyzer.php` into your application.
    OLLAMA_MODEL=phi3
    ```
 
-2. **Telegram** (optional):
-
-   ```env
-   TELEGRAM_BOT_TOKEN=...
-   TELEGRAM_CHAT_ID=...
-   ```
+2. **Telegram** (optional, for notifications and bot features): see [Telegram](#telegram).
 
 3. **Queue** — ensure a queue worker is running if you use a non-`sync` queue driver (see [Queue](#queue)).
 
-4. **Cache** — rate limiting uses Laravel’s cache; configure a real cache store in production.
+4. **Cache** — rate limiting and webhook deduplication use Laravel’s cache; use a **persistent** cache store in production (`file`, `redis`, `database`, etc.—not `array`).
+
+5. **`APP_URL`** — must match your public HTTPS URL if you use [Telegram webhook registration](#telegram-webhook-bot-replies); Telegram rejects invalid URLs.
 
 When `AI_LOG_ANALYZER_ENABLED` is `false`, the package still merges config and registers services, but **does not** listen to log events (no listener overhead).
 
@@ -82,11 +105,11 @@ When `AI_LOG_ANALYZER_ENABLED` is `false`, the package still merges config and r
 | **Automatic log analysis** | Listens to `MessageLogged` for configured levels (`error`, `critical`, `alert`, `emergency` by default). |
 | **AI providers** | OpenAI-compatible APIs, Anthropic, Cohere, Google Gemini, Mistral, xAI, Ollama; optional OpenAI-compatible endpoints for Jina / Voyage / ElevenLabs (see [AI providers](#ai-providers)). |
 | **Telegram** | Sends analysis + sanitized context to a chat (configurable, can be disabled). |
-| **Queue** | Dispatches analysis as a job; sync driver uses `afterResponse()` to avoid blocking the request. |
+| **Queue** | Dispatches analysis as a job; when the queue driver is `sync`, jobs use `afterResponse()` so the HTTP response is not blocked. |
 | **Rate limiting** | Reduces duplicate analyses for identical log fingerprints (cache-backed). |
 | **Privacy** | Redacts sensitive keys from context before AI/Telegram (passwords, tokens, etc.). |
 | **Filters** | Ignores log lines matching configurable regex patterns (e.g. package’s own prefix). |
-| **AI Debugging Chat** | Ask questions in plain language; optional log tail + migration basenames are sent to the AI (see [Debugging chat](#ai-debugging-chat)). |
+| **AI Debugging Chat** | Ask questions in plain language; optional log tail + migration basenames are sent to the AI (see [AI Debugging Chat](#ai-debugging-chat)). |
 
 ---
 
@@ -139,23 +162,11 @@ Provider-specific variables are listed under `providers.*` in the config file (e
 | Ollama | `llama3.2` | Run `ollama pull llama3.2` (or set `OLLAMA_MODEL` to any tag you have). |
 | Jina / VoyageAI / ElevenLabs | `gpt-4o-mini` | Placeholder until you point `*_BASE_URL` at an OpenAI-compatible gateway. |
 
-### Telegram
+### Log levels & filters
 
-| Env | Description |
-|-----|-------------|
-| `TELEGRAM_NOTIFICATIONS_ENABLED` | Enable/disable Telegram sending. |
-| `TELEGRAM_BOT_TOKEN` | Bot token from [@BotFather](https://t.me/BotFather). |
-| `TELEGRAM_CHAT_ID` | Target chat ID. |
-
-### Queue
-
-| Env | Description |
-|-----|-------------|
-| `AI_LOG_ANALYZER_QUEUE` | When `true`, jobs are queued (subject to `sync` handling below). |
-| `AI_LOG_ANALYZER_QUEUE_CONNECTION` | Optional queue connection name. |
-| `AI_LOG_ANALYZER_QUEUE_NAME` | Optional queue name. |
-
-If the default queue connection’s driver is **`sync`**, the job is dispatched with **`afterResponse()`** so the HTTP response is not blocked.
+- **`log_levels`** — Which Monolog/Laravel levels trigger analysis (default: `error`, `critical`, `alert`, `emergency`).
+- **`redact_context_keys`** — Substrings matched against context **keys**; values are replaced before AI/Telegram.
+- **`ignore_message_patterns`** — Regex list; matching messages are skipped.
 
 ### Rate limiting
 
@@ -165,11 +176,69 @@ If the default queue connection’s driver is **`sync`**, the job is dispatched 
 | `AI_LOG_ANALYZER_RATE_LIMIT_TTL` | Seconds for the cache window. |
 | `AI_LOG_ANALYZER_RATE_LIMIT_MAX` | Max analyses per window per fingerprint. |
 
-### Log levels & filters
+---
 
-- **`log_levels`** — Which Monolog/Laravel levels trigger analysis (default: `error`, `critical`, `alert`, `emergency`).
-- **`redact_context_keys`** — Substrings matched against context **keys**; values are replaced before AI/Telegram.
-- **`ignore_message_patterns`** — Regex list; matching messages are skipped.
+## Telegram
+
+| Env | Description |
+|-----|-------------|
+| `TELEGRAM_NOTIFICATIONS_ENABLED` | Enable/disable Telegram sending for log analysis notifications. |
+| `TELEGRAM_BOT_TOKEN` | Bot token from [@BotFather](https://t.me/BotFather). |
+| `TELEGRAM_CHAT_ID` | Target chat ID for notifications. |
+| `TELEGRAM_TIMEOUT` | HTTP timeout (seconds). |
+| `TELEGRAM_SHARE_BUTTON_ENABLED` | Toggle share button in notification payloads where applicable. |
+
+---
+
+## Telegram webhook (bot replies)
+
+The package registers a **POST** route for Telegram updates (default path: `ai-log-analyzer/telegram/webhook`, `api` middleware). Incoming messages are handled asynchronously via `ProcessTelegramBotMessageJob`.
+
+### Webhook env
+
+| Env | Description |
+|-----|-------------|
+| `TELEGRAM_WEBHOOK_ENABLED` | Master switch for the webhook route and `setWebhook` behavior. |
+| `TELEGRAM_WEBHOOK_PATH` | URL path segment(s) under `APP_URL` (no leading slash). |
+| `TELEGRAM_WEBHOOK_SECRET` | Optional. If set, Telegram sends `X-Telegram-Bot-Api-Secret-Token`; the request must match or the app responds `403`. |
+| `TELEGRAM_WEBHOOK_REGISTER_ON_BOOT` | When `true`, the app may dispatch `RegisterTelegramWebhookJob` to call Telegram `setWebhook` when configuration changes (see below). |
+
+### How `setWebhook` is registered
+
+- On **HTTP** requests (not Artisan / queue workers), if webhook registration is enabled and the bot token is set, the package compares a hash of `APP_URL`, webhook path, and secret against a cache key (`ai-log-analyzer-telegram-webhook-hash`).
+- If the hash differs, it queues `RegisterTelegramWebhookJob`, which calls Telegram’s `setWebhook` and stores the hash on success.
+
+**Important:**
+
+- Webhook registration runs only in **web** context (`runningInConsole()` is false). Queue workers do **not** enqueue registration jobs during bootstrap—this avoids flooding the queue when workers process `RegisterTelegramWebhookJob` itself.
+- Ensure **`APP_URL`** is correct and publicly reachable over HTTPS (Telegram requirement).
+- If `setWebhook` fails or returns a non-OK response, the cache key is not updated; fix the token, URL, or network, then trigger a web request or clear the cache key so registration can retry.
+
+**Local domains:** Telegram’s servers cannot reach `http://127.0.0.1`, `*.test`, Valet/Homestead hostnames only on your machine, or plain HTTP — the webhook URL must be **public HTTPS**. For local development, run a tunnel such as **[ngrok](https://ngrok.com/)** (`ngrok http <port>`), set **`APP_URL`** to the HTTPS URL ngrok shows (it changes each run on the free tier unless you reserve a domain), open the app once so `setWebhook` runs with that base URL, and keep the tunnel running while you test the bot.
+
+### Queue for Telegram jobs
+
+Telegram-related jobs (`RegisterTelegramWebhookJob`, `ProcessTelegramBotMessageJob`) respect `ai-log-analyzer.queue.*` the same way as log analysis jobs (see [Queue](#queue)).
+
+---
+
+## Queue
+
+| Env | Description |
+|-----|-------------|
+| `AI_LOG_ANALYZER_QUEUE` | When `true`, package jobs are queued (subject to `sync` handling below). When `false`, dispatches use `afterResponse()`. |
+| `AI_LOG_ANALYZER_QUEUE_CONNECTION` | Optional queue connection name. |
+| `AI_LOG_ANALYZER_QUEUE_NAME` | Optional queue name. |
+
+Behavior for **log analysis** (`AnalyzeLogEntryJob`):
+
+- If `AI_LOG_ANALYZER_QUEUE` is **disabled**, the job is dispatched with **`afterResponse()`** (non-blocking after the HTTP response).
+- If **enabled** and your resolved queue connection uses the **`sync`** driver, the job still uses **`afterResponse()`** so the request thread is not blocked synchronously.
+- For **redis**, **database**, **SQS**, etc., run a worker, e.g.:
+
+  ```bash
+  php artisan queue:work
+  ```
 
 ---
 
@@ -182,6 +251,8 @@ Interactive debugging: you ask a question; the package sends the question plus (
 ```bash
 php artisan ai-log-analyzer:debug-chat why are orders failing
 ```
+
+Multi-word questions are supported (`question*` argument).
 
 ### Programmatically
 
@@ -225,6 +296,7 @@ app(AIManager::class)->debuggingChat('Why are orders failing?', [
 
 - Context is **sanitized** using `redact_context_keys`; tune this list for your app.
 - Log excerpts in debugging chat may still contain sensitive **values** inside free text — restrict access to debugging chat in production and avoid logging secrets.
+- Set `TELEGRAM_WEBHOOK_SECRET` in production so only Telegram can post to your webhook (verify `X-Telegram-Bot-Api-Secret-Token`).
 
 ---
 

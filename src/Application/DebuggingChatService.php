@@ -7,6 +7,7 @@ namespace Hamidullo\AILogAnalyzer\Application;
 use Hamidullo\AILogAnalyzer\Config\PackageConfig;
 use Hamidullo\AILogAnalyzer\Contracts\AI\AIProviderFactoryInterface;
 use Hamidullo\AILogAnalyzer\Contracts\Context\ContextSanitizerInterface;
+use Hamidullo\AILogAnalyzer\Infrastructure\Debugging\DebuggingCodeContextBuilder;
 use Hamidullo\AILogAnalyzer\Infrastructure\Debugging\MigrationBasenameLister;
 use Hamidullo\AILogAnalyzer\Infrastructure\Debugging\RecentLogTailReader;
 use Illuminate\Contracts\Config\Repository as ConfigRepository;
@@ -20,6 +21,7 @@ final class DebuggingChatService
         private readonly ContextSanitizerInterface $contextSanitizer,
         private readonly RecentLogTailReader $recentLogTailReader,
         private readonly MigrationBasenameLister $migrationBasenameLister,
+        private readonly DebuggingCodeContextBuilder $debuggingCodeContextBuilder,
     ) {
     }
 
@@ -58,9 +60,13 @@ final class DebuggingChatService
             $migrationFiles = $this->migrationBasenameLister->listBasenames($dir, $limit);
         }
 
+        $dcForCode = array_merge($dc, $options);
+        $codeSnippets = $this->debuggingCodeContextBuilder->build($excerpt, $trimmed, $dcForCode);
+
         $context = [
             'recent_log_excerpt' => $excerpt,
             'migration_files' => $migrationFiles,
+            'project_code_snippets' => $codeSnippets,
         ];
         $sanitized = $this->contextSanitizer->sanitize($context, $config->redactContextKeys);
 

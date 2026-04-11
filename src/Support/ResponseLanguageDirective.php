@@ -29,8 +29,8 @@ final class ResponseLanguageDirective
 
     public static function debuggingHeadingsHint(): string
     {
-        return 'If you answer in a non-English language, translate the three section headings accordingly '
-            . '(e.g. Uzbek: «Mumkin sabab», «So\'nggi xatolar», «Migratsiyani tekshiring»).';
+        return 'If you answer in a non-English language, translate the four section headings accordingly '
+            . '(e.g. Uzbek: «Mumkin sabab», «So\'nggi xatolar», «Loyiha kodi», «Migratsiyani tekshiring»).';
     }
 
     private static function normalize(?string $locale): string

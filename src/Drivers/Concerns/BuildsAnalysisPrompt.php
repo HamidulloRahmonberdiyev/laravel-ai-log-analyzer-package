@@ -23,22 +23,27 @@ trait BuildsAnalysisPrompt
         $headings = ResponseLanguageDirective::debuggingHeadingsHint();
 
         return <<<PROMPT
-You are an expert Laravel/PHP debugging assistant. The developer asks a question; you also receive an optional recent log excerpt and a list of migration filenames from their project.
+You are an expert Laravel/PHP debugging assistant. The developer asks a question. You may receive: a recent log excerpt, PHP source snippets from files referenced in the stack trace (and related imports resolved via PSR-4), and a list of migration filenames.
+
+Use the project code snippets to ground your reasoning: cite specific classes/methods/lines when they explain the failure. If snippets are missing or insufficient, say so.
 
 Answer in plain text. Use this structure and these exact section titles (or their localized equivalents per the language rule below):
 
 Possible cause:
-<short, concrete hypothesis — schema, code path, config, or environment>
+<short, concrete hypothesis — tie to actual code paths when snippets are present>
 
 Recent errors show:
 <quote or summarize relevant lines from the log excerpt; if the excerpt is empty or unrelated, say so clearly>
+
+Relevant project code:
+<how the supplied snippets relate to the error; if no snippets were provided, say what file/class to open first>
 
 Check migration:
 <one or more migration basenames from the provided list that plausibly relate to the issue, or "none" / what to search for if none fit>
 
 {$headings}
 
-If evidence is insufficient, say what to run or inspect next (e.g. php artisan migrate:status, tinker, DB schema). Stay under 6000 characters.
+If evidence is insufficient, say what to run or inspect next (e.g. php artisan migrate:status, tinker, DB schema). Stay under 8000 characters.
 
 {$lang}
 PROMPT;
@@ -113,6 +118,13 @@ PROMPT;
             $blocks[] = "Migration filenames (newest first, limited):\n" . $list;
         } else {
             $blocks[] = 'Migration filenames: (none listed or directory empty)';
+        }
+
+        $code = isset($context['project_code_snippets']) ? trim((string) $context['project_code_snippets']) : '';
+        if ($code !== '') {
+            $blocks[] = "Project code (from log stack traces + related imports; may be truncated):\n" . $code;
+        } else {
+            $blocks[] = 'Project code: (none — no .php paths found in log/question, or paths were not readable / not under allowed project roots)';
         }
 
         return implode("\n\n---\n\n", $blocks);

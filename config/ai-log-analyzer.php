@@ -110,6 +110,28 @@ return [
         'include_migrations' => (bool) env('AI_DEBUG_CHAT_INCLUDE_MIGRATIONS', true),
         'migrations_path' => env('AI_DEBUG_CHAT_MIGRATIONS_PATH', database_path('migrations')),
         'max_migration_files' => (int) env('AI_DEBUG_CHAT_MAX_MIGRATION_FILES', 40),
+
+        /*
+        | Read .php paths from the log (stack traces) and pull source snippets + related files
+        | resolved from `use` imports (host app composer.json PSR-4). Vendor is off by default.
+        */
+        'include_code_from_log' => (bool) env('AI_DEBUG_CHAT_INCLUDE_CODE', true),
+        'code_context_scan_imports' => (bool) env('AI_DEBUG_CHAT_CODE_SCAN_IMPORTS', true),
+        'code_context_lines_around' => (int) env('AI_DEBUG_CHAT_CODE_LINES_AROUND', 80),
+        'code_context_max_chars' => (int) env('AI_DEBUG_CHAT_CODE_MAX_CHARS', 32000),
+        'code_context_max_files' => (int) env('AI_DEBUG_CHAT_CODE_MAX_FILES', 16),
+        'code_context_max_file_chars' => (int) env('AI_DEBUG_CHAT_CODE_MAX_FILE_CHARS', 14000),
+        'code_context_max_related' => (int) env('AI_DEBUG_CHAT_CODE_MAX_RELATED', 12),
+        'code_context_import_scan_bytes' => (int) env('AI_DEBUG_CHAT_CODE_IMPORT_SCAN_BYTES', 65536),
+        'code_context_allow_vendor' => (bool) env('AI_DEBUG_CHAT_CODE_ALLOW_VENDOR', false),
+        'code_context_allowed_roots' => array_values(array_filter(array_map(
+            'trim',
+            explode(',', (string) env('AI_DEBUG_CHAT_CODE_ALLOWED_ROOTS', ''))
+        ))),
+        'code_context_extra_deny_paths' => array_values(array_filter(array_map(
+            'trim',
+            explode(',', (string) env('AI_DEBUG_CHAT_CODE_EXTRA_DENY', ''))
+        ))),
     ],
 
     'telegram' => [

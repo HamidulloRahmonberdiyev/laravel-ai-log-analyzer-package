@@ -26,8 +26,12 @@ use Hamidullo\AILogAnalyzer\Contracts\RateLimit\AnalysisRateLimiterInterface;
 use Hamidullo\AILogAnalyzer\Drivers\AIProviderFactory;
 use Hamidullo\AILogAnalyzer\Infrastructure\Context\DefaultContextSanitizer;
 use Hamidullo\AILogAnalyzer\Infrastructure\Context\SafeContextExporter;
+use Hamidullo\AILogAnalyzer\Infrastructure\Debugging\DebuggingCodeContextBuilder;
 use Hamidullo\AILogAnalyzer\Infrastructure\Debugging\MigrationBasenameLister;
+use Hamidullo\AILogAnalyzer\Infrastructure\Debugging\PhpSourceSnippetReader;
+use Hamidullo\AILogAnalyzer\Infrastructure\Debugging\PhpUseImportsExtractor;
 use Hamidullo\AILogAnalyzer\Infrastructure\Debugging\RecentLogTailReader;
+use Hamidullo\AILogAnalyzer\Infrastructure\Debugging\StackTracePathExtractor;
 use Hamidullo\AILogAnalyzer\Infrastructure\RateLimiting\LaravelAnalysisRateLimiter;
 use Hamidullo\AILogAnalyzer\Infrastructure\Telegram\TelegramApiClient;
 use Hamidullo\AILogAnalyzer\Jobs\RegisterTelegramWebhookJob;
@@ -70,6 +74,17 @@ final class AILogAnalyzerServiceProvider extends ServiceProvider
         $this->app->singleton(LogAnalysisCoordinator::class);
         $this->app->singleton(RecentLogTailReader::class);
         $this->app->singleton(MigrationBasenameLister::class);
+        $this->app->singleton(StackTracePathExtractor::class);
+        $this->app->singleton(PhpUseImportsExtractor::class);
+        $this->app->singleton(PhpSourceSnippetReader::class);
+        $this->app->singleton(DebuggingCodeContextBuilder::class, static function ($app): DebuggingCodeContextBuilder {
+            return new DebuggingCodeContextBuilder(
+                (string) $app->basePath(),
+                $app->make(StackTracePathExtractor::class),
+                $app->make(PhpUseImportsExtractor::class),
+                $app->make(PhpSourceSnippetReader::class),
+            );
+        });
         $this->app->singleton(DebuggingChatService::class);
 
         $this->app->singleton(AIManager::class, static function ($app): AIManager {
