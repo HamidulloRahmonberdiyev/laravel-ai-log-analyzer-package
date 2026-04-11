@@ -107,6 +107,10 @@ final class AILogAnalyzerServiceProvider extends ServiceProvider
 
     private function registerTelegramWebhookIfNeeded(): void
     {
+        if ($this->app->runningInConsole()) {
+            return;
+        }
+
         $tg = config('ai-log-analyzer.telegram', []);
         $wh = is_array($tg['webhook'] ?? null) ? $tg['webhook'] : [];
         if (! (bool) ($wh['enabled'] ?? true)) {
