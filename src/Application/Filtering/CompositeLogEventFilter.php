@@ -8,14 +8,9 @@ use Hamidullo\AILogAnalyzer\Config\PackageConfig;
 use Hamidullo\AILogAnalyzer\Contracts\Filtering\LogEventFilterInterface;
 use Illuminate\Log\Events\MessageLogged;
 
-/**
- * Composes multiple filters (Single Responsibility per filter; Open/Closed via composition).
- */
 final class CompositeLogEventFilter implements LogEventFilterInterface
 {
-    /**
-     * @param list<LogEventFilterInterface> $filters
-     */
+    /** @param list<LogEventFilterInterface> $filters */
     public function __construct(
         private readonly array $filters,
     ) {

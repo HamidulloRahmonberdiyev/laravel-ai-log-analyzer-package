@@ -9,9 +9,7 @@ use Throwable;
 
 final class LogAnalysisNotificationBodyFormatter
 {
-    /**
-     * @param array<string, mixed> $sanitized
-     */
+    /** @param array<string, mixed> $sanitized */
     public function format(LogAnalysisPayload $payload, array $sanitized, string $analysis, bool $analysisFailed): string
     {
         $lines = [
@@ -33,9 +31,7 @@ final class LogAnalysisNotificationBodyFormatter
         return implode("\n\n", $lines);
     }
 
-    /**
-     * @param array<string, mixed> $sanitized
-     */
+    /** @param array<string, mixed> $sanitized */
     private function safeJsonEncode(array $sanitized): string
     {
         try {

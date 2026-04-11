@@ -15,9 +15,6 @@ use Hamidullo\AILogAnalyzer\Support\LogLevelNormalizer;
 use Illuminate\Contracts\Config\Repository as ConfigRepository;
 use Illuminate\Log\Events\MessageLogged;
 
-/**
- * Orchestrates eligibility, rate limiting, and dispatch (application layer).
- */
 final class LogAnalysisCoordinator
 {
     public function __construct(
@@ -58,8 +55,6 @@ final class LogAnalysisCoordinator
 
     private function resolveConfig(): PackageConfig
     {
-        $raw = $this->configRepository->get('ai-log-analyzer', []);
-
-        return PackageConfig::fromArray(is_array($raw) ? $raw : []);
+        return PackageConfig::fromConfigRepository($this->configRepository);
     }
 }

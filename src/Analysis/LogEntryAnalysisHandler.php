@@ -15,9 +15,6 @@ use Hamidullo\AILogAnalyzer\Support\InternalLogger;
 use Illuminate\Contracts\Config\Repository as ConfigRepository;
 use Throwable;
 
-/**
- * Single-responsibility pipeline executed inside the queue worker.
- */
 final class LogEntryAnalysisHandler implements LogEntryAnalysisHandlerInterface
 {
     public function __construct(
@@ -57,8 +54,6 @@ final class LogEntryAnalysisHandler implements LogEntryAnalysisHandlerInterface
 
     private function resolveConfig(): PackageConfig
     {
-        $raw = $this->configRepository->get('ai-log-analyzer', []);
-
-        return PackageConfig::fromArray(is_array($raw) ? $raw : []);
+        return PackageConfig::fromConfigRepository($this->configRepository);
     }
 }

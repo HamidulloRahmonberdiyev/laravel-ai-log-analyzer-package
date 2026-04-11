@@ -5,15 +5,17 @@ declare(strict_types=1);
 namespace Hamidullo\AILogAnalyzer\Drivers;
 
 use Hamidullo\AILogAnalyzer\Contracts\AIProvider;
+use Hamidullo\AILogAnalyzer\Drivers\Concerns\BuildsAnalysisPrompt;
+use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
 use Throwable;
 
 final class OllamaDriver implements AIProvider
 {
-    /**
-     * @param array<string, mixed> $config
-     */
+    use BuildsAnalysisPrompt;
+
+    /** @param array<string, mixed> $config */
     public function __construct(
         private readonly array $config,
     ) {
@@ -21,24 +23,14 @@ final class OllamaDriver implements AIProvider
 
     public function analyze(string $error, array $context = []): string
     {
-        $baseUrl = rtrim((string) ($this->config['url'] ?? 'http://127.0.0.1:11434'), '/');
-        $model = (string) ($this->config['model'] ?? 'phi3');
-        $timeout = (int) ($this->config['timeout'] ?? 60);
-        $maxChars = (int) ($this->config['max_prompt_chars'] ?? 12000);
-
-        $prompt = $this->buildPrompt($error, $context);
-        $prompt = $this->truncate($prompt, $maxChars);
+        $prompt = $this->truncate($this->buildSingleUserPrompt($error, $context), $this->maxPromptChars());
 
         try {
-            $response = Http::acceptJson()
-                ->asJson()
-                ->timeout($timeout)
-                ->connectTimeout(min(10, $timeout))
-                ->post($baseUrl . '/api/generate', [
-                    'model' => $model,
-                    'prompt' => $prompt,
-                    'stream' => false,
-                ]);
+            $response = $this->http()->post($this->baseUrl() . '/api/generate', [
+                'model' => $this->model(),
+                'prompt' => $prompt,
+                'stream' => false,
+            ]);
         } catch (Throwable $e) {
             throw new RuntimeException('Ollama request failed: ' . $e->getMessage(), 0, $e);
         }
@@ -49,7 +41,6 @@ final class OllamaDriver implements AIProvider
 
         $json = $response->json();
         $text = is_array($json) && isset($json['response']) ? (string) $json['response'] : '';
-
         if ($text === '') {
             throw new RuntimeException('Ollama returned an empty analysis.');
         }
@@ -57,42 +48,68 @@ final class OllamaDriver implements AIProvider
         return trim($text);
     }
 
-    /**
-     * @param array<string, mixed> $context
-     */
-    private function buildPrompt(string $error, array $context): string
+    public function debuggingChat(string $question, array $context = []): string
     {
-        $encoded = $this->safeJsonEncode($context);
+        $user = $this->truncate($this->buildDebuggingChatUserMessage($question, $context), $this->maxPromptChars());
 
-        return <<<PROMPT
-You are a senior PHP/Laravel engineer. Analyze this log entry briefly: likely cause, severity, and concrete next steps. Reply in plain text, under 4000 characters.
-
-Log message:
-{$error}
-
-Structured context (JSON):
-{$encoded}
-PROMPT;
-    }
-
-    /**
-     * @param array<string, mixed> $context
-     */
-    private function safeJsonEncode(array $context): string
-    {
         try {
-            return json_encode($context, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-        } catch (Throwable) {
-            return '{}';
+            $response = $this->http()->post($this->baseUrl() . '/api/chat', [
+                'model' => $this->model(),
+                'messages' => [
+                    ['role' => 'system', 'content' => $this->debuggingChatSystemPrompt()],
+                    ['role' => 'user', 'content' => $user],
+                ],
+                'stream' => false,
+            ]);
+        } catch (Throwable $e) {
+            throw new RuntimeException('Ollama debugging chat failed: ' . $e->getMessage(), 0, $e);
         }
+
+        if (! $response->successful()) {
+            throw new RuntimeException('Ollama HTTP error: ' . $response->status() . ' ' . $response->body());
+        }
+
+        $json = $response->json();
+        $text = '';
+        if (is_array($json) && isset($json['message']) && is_array($json['message'])) {
+            $text = (string) ($json['message']['content'] ?? '');
+        }
+
+        if (trim($text) === '') {
+            throw new RuntimeException('Ollama returned an empty debugging reply.');
+        }
+
+        return trim($text);
     }
 
-    private function truncate(string $text, int $maxChars): string
+    private function http(): PendingRequest
     {
-        if ($maxChars <= 0 || strlen($text) <= $maxChars) {
-            return $text;
+        $timeout = (int) ($this->config['timeout'] ?? 60);
+        $http = Http::acceptJson()
+            ->asJson()
+            ->timeout($timeout)
+            ->connectTimeout(min(10, $timeout));
+
+        $key = isset($this->config['api_key']) ? trim((string) $this->config['api_key']) : '';
+        if ($key !== '') {
+            $http = $http->withToken($key);
         }
 
-        return substr($text, 0, $maxChars) . "\n… [truncated]";
+        return $http;
+    }
+
+    private function baseUrl(): string
+    {
+        return rtrim((string) ($this->config['url'] ?? 'http://127.0.0.1:11434'), '/');
+    }
+
+    private function model(): string
+    {
+        return (string) ($this->config['model'] ?? 'phi3');
+    }
+
+    private function maxPromptChars(): int
+    {
+        return (int) ($this->config['max_prompt_chars'] ?? 12000);
     }
 }

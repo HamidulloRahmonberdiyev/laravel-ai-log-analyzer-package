@@ -1,0 +1,98 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Hamidullo\AILogAnalyzer\Drivers\Concerns;
+
+use Throwable;
+
+trait BuildsAnalysisPrompt
+{
+    private function defaultAnalysisSystemPrompt(): string
+    {
+        return 'You are a senior PHP/Laravel engineer. Analyze the log entry briefly: likely cause, severity, and concrete next steps. Reply in plain text, under 4000 characters.';
+    }
+
+    private function buildUserContent(string $error, array $context): string
+    {
+        $encoded = $this->safeJsonEncode($context);
+
+        return "Log message:\n{$error}\n\nStructured context (JSON):\n{$encoded}";
+    }
+
+    private function buildSingleUserPrompt(string $error, array $context): string
+    {
+        $encoded = $this->safeJsonEncode($context);
+
+        return <<<PROMPT
+{$this->defaultAnalysisSystemPrompt()}
+
+Log message:
+{$error}
+
+Structured context (JSON):
+{$encoded}
+PROMPT;
+    }
+
+    private function safeJsonEncode(array $context): string
+    {
+        try {
+            return json_encode($context, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        } catch (Throwable) {
+            return '{}';
+        }
+    }
+
+    private function truncate(string $text, int $maxChars): string
+    {
+        if ($maxChars <= 0 || strlen($text) <= $maxChars) {
+            return $text;
+        }
+
+        return substr($text, 0, $maxChars) . "\n… [truncated]";
+    }
+
+    private function debuggingChatSystemPrompt(): string
+    {
+        return <<<'PROMPT'
+You are an expert Laravel/PHP debugging assistant. The developer asks a question; you also receive an optional recent log excerpt and a list of migration filenames from their project.
+
+Answer in plain text. Use this structure and these exact section titles:
+
+Possible cause:
+<short, concrete hypothesis — schema, code path, config, or environment>
+
+Recent errors show:
+<quote or summarize relevant lines from the log excerpt; if the excerpt is empty or unrelated, say so clearly>
+
+Check migration:
+<one or more migration basenames from the provided list that plausibly relate to the issue, or "none" / what to search for if none fit>
+
+If evidence is insufficient, say what to run or inspect next (e.g. php artisan migrate:status, tinker, DB schema). Stay under 6000 characters.
+PROMPT;
+    }
+
+    private function buildDebuggingChatUserMessage(string $question, array $context): string
+    {
+        $q = trim($question);
+        $blocks = ["Developer question:\n" . ($q !== '' ? $q : '(empty)')];
+
+        $excerpt = isset($context['recent_log_excerpt']) ? trim((string) $context['recent_log_excerpt']) : '';
+        if ($excerpt !== '') {
+            $blocks[] = "Recent log excerpt (may be truncated):\n" . $excerpt;
+        } else {
+            $blocks[] = 'Recent log excerpt: (empty — log file missing, unreadable, or not configured)';
+        }
+
+        $files = $context['migration_files'] ?? [];
+        if (is_array($files) && $files !== []) {
+            $list = implode("\n", array_values(array_filter(array_map(static fn (mixed $f): string => (string) $f, $files))));
+            $blocks[] = "Migration filenames (newest first, limited):\n" . $list;
+        } else {
+            $blocks[] = 'Migration filenames: (none listed or directory empty)';
+        }
+
+        return implode("\n\n---\n\n", $blocks);
+    }
+}

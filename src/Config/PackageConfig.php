@@ -4,9 +4,8 @@ declare(strict_types=1);
 
 namespace Hamidullo\AILogAnalyzer\Config;
 
-/**
- * Immutable snapshot of package configuration (Open/Closed: new behavior via raw + factories).
- */
+use Illuminate\Contracts\Config\Repository;
+
 final readonly class PackageConfig
 {
     /**
@@ -32,6 +31,13 @@ final readonly class PackageConfig
         public int $telegramTimeout,
         public array $raw,
     ) {
+    }
+
+    public static function fromConfigRepository(Repository $config): self
+    {
+        $raw = $config->get('ai-log-analyzer', []);
+
+        return self::fromArray(is_array($raw) ? $raw : []);
     }
 
     /**

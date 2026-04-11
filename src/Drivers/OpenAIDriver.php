@@ -5,15 +5,16 @@ declare(strict_types=1);
 namespace Hamidullo\AILogAnalyzer\Drivers;
 
 use Hamidullo\AILogAnalyzer\Contracts\AIProvider;
+use Hamidullo\AILogAnalyzer\Drivers\Concerns\BuildsAnalysisPrompt;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
 use Throwable;
 
 final class OpenAIDriver implements AIProvider
 {
-    /**
-     * @param array<string, mixed> $config
-     */
+    use BuildsAnalysisPrompt;
+
+    /** @param array<string, mixed> $config */
     public function __construct(
         private readonly array $config,
     ) {
@@ -21,84 +22,82 @@ final class OpenAIDriver implements AIProvider
 
     public function analyze(string $error, array $context = []): string
     {
-        $apiKey = isset($this->config['api_key']) ? trim((string) $this->config['api_key']) : '';
-        if ($apiKey === '') {
-            throw new RuntimeException('OpenAI API key is not configured.');
-        }
+        $user = $this->truncate($this->buildUserContent($error, $context), $this->maxPromptChars());
 
-        $model = (string) ($this->config['model'] ?? 'gpt-4o-mini');
-        $baseUrl = rtrim((string) ($this->config['base_url'] ?? 'https://api.openai.com/v1'), '/');
-        $timeout = (int) ($this->config['timeout'] ?? 45);
-        $maxChars = (int) ($this->config['max_prompt_chars'] ?? 12000);
+        return $this->chatCompletion([
+            ['role' => 'system', 'content' => $this->defaultAnalysisSystemPrompt()],
+            ['role' => 'user', 'content' => $user],
+        ], 'analysis');
+    }
 
-        $userContent = $this->buildUserContent($error, $context);
-        $userContent = $this->truncate($userContent, $maxChars);
+    public function debuggingChat(string $question, array $context = []): string
+    {
+        $user = $this->truncate($this->buildDebuggingChatUserMessage($question, $context), $this->maxPromptChars());
+
+        return $this->chatCompletion([
+            ['role' => 'system', 'content' => $this->debuggingChatSystemPrompt()],
+            ['role' => 'user', 'content' => $user],
+        ], 'debugging reply');
+    }
+
+    /** @param list<array{role: string, content: string}> $messages */
+    private function chatCompletion(array $messages, string $emptyLabel): string
+    {
+        $apiKey = $this->requireApiKey();
 
         try {
             $response = Http::withToken($apiKey)
                 ->acceptJson()
                 ->asJson()
-                ->timeout($timeout)
-                ->connectTimeout(min(10, $timeout))
-                ->post($baseUrl . '/chat/completions', [
-                    'model' => $model,
-                    'messages' => [
-                        [
-                            'role' => 'system',
-                            'content' => 'You are a senior PHP/Laravel engineer. Analyze the log entry briefly: likely cause, severity, and concrete next steps. Reply in plain text, under 4000 characters.',
-                        ],
-                        [
-                            'role' => 'user',
-                            'content' => $userContent,
-                        ],
-                    ],
+                ->timeout($this->timeoutSeconds())
+                ->connectTimeout(min(10, $this->timeoutSeconds()))
+                ->post($this->baseUrl() . '/chat/completions', [
+                    'model' => $this->model(),
+                    'messages' => $messages,
                 ]);
         } catch (Throwable $e) {
-            throw new RuntimeException('OpenAI request failed: ' . $e->getMessage(), 0, $e);
+            throw new RuntimeException('OpenAI-compatible request failed: ' . $e->getMessage(), 0, $e);
         }
 
         if (! $response->successful()) {
-            throw new RuntimeException('OpenAI HTTP error: ' . $response->status() . ' ' . $response->body());
+            throw new RuntimeException('OpenAI-compatible HTTP error: ' . $response->status() . ' ' . $response->body());
         }
 
-        $json = $response->json();
-        $text = data_get($json, 'choices.0.message.content');
-
+        $text = data_get($response->json(), 'choices.0.message.content');
         if (! is_string($text) || $text === '') {
-            throw new RuntimeException('OpenAI returned an empty analysis.');
+            throw new RuntimeException('OpenAI-compatible provider returned an empty ' . $emptyLabel . '.');
         }
 
         return trim($text);
     }
 
-    /**
-     * @param array<string, mixed> $context
-     */
-    private function buildUserContent(string $error, array $context): string
+    private function requireApiKey(): string
     {
-        $encoded = $this->safeJsonEncode($context);
-
-        return "Log message:\n{$error}\n\nStructured context (JSON):\n{$encoded}";
-    }
-
-    /**
-     * @param array<string, mixed> $context
-     */
-    private function safeJsonEncode(array $context): string
-    {
-        try {
-            return json_encode($context, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-        } catch (Throwable) {
-            return '{}';
-        }
-    }
-
-    private function truncate(string $text, int $maxChars): string
-    {
-        if ($maxChars <= 0 || strlen($text) <= $maxChars) {
-            return $text;
+        $key = isset($this->config['api_key']) ? trim((string) $this->config['api_key']) : '';
+        if ($key === '') {
+            throw new RuntimeException('OpenAI-compatible API key is not configured.');
         }
 
-        return substr($text, 0, $maxChars) . "\n… [truncated]";
+        return $key;
+    }
+
+    private function model(): string
+    {
+        return (string) ($this->config['model'] ?? 'gpt-4o-mini');
+    }
+
+    private function baseUrl(): string
+    {
+        return rtrim((string) ($this->config['base_url'] ?? 'https://api.openai.com/v1'), '/');
+    }
+
+    private function timeoutSeconds(): int
+    {
+        return (int) ($this->config['timeout'] ?? 45);
+    }
+
+    private function maxPromptChars(): int
+    {
+        return (int) ($this->config['max_prompt_chars'] ?? 12000);
     }
 }

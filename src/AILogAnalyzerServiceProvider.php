@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hamidullo\AILogAnalyzer;
 
 use Hamidullo\AILogAnalyzer\Analysis\LogEntryAnalysisHandler;
+use Hamidullo\AILogAnalyzer\Application\DebuggingChatService;
 use Hamidullo\AILogAnalyzer\Application\Dispatch\QueueAnalysisJobDispatcher;
 use Hamidullo\AILogAnalyzer\Application\Filtering\CompositeLogEventFilter;
 use Hamidullo\AILogAnalyzer\Application\Filtering\EnabledPackageFilter;
@@ -13,6 +14,7 @@ use Hamidullo\AILogAnalyzer\Application\Filtering\MessagePatternIgnoreFilter;
 use Hamidullo\AILogAnalyzer\Application\Filtering\SkipMarkerFilter;
 use Hamidullo\AILogAnalyzer\Application\Filtering\TelegramNotificationReadyFilter;
 use Hamidullo\AILogAnalyzer\Application\LogAnalysisCoordinator;
+use Hamidullo\AILogAnalyzer\Console\AiDebuggingChatCommand;
 use Hamidullo\AILogAnalyzer\Contracts\AI\AIProviderFactoryInterface;
 use Hamidullo\AILogAnalyzer\Contracts\Analysis\LogEntryAnalysisHandlerInterface;
 use Hamidullo\AILogAnalyzer\Contracts\Context\ContextExporterInterface;
@@ -24,6 +26,8 @@ use Hamidullo\AILogAnalyzer\Contracts\RateLimit\AnalysisRateLimiterInterface;
 use Hamidullo\AILogAnalyzer\Drivers\AIProviderFactory;
 use Hamidullo\AILogAnalyzer\Infrastructure\Context\DefaultContextSanitizer;
 use Hamidullo\AILogAnalyzer\Infrastructure\Context\SafeContextExporter;
+use Hamidullo\AILogAnalyzer\Infrastructure\Debugging\MigrationBasenameLister;
+use Hamidullo\AILogAnalyzer\Infrastructure\Debugging\RecentLogTailReader;
 use Hamidullo\AILogAnalyzer\Infrastructure\RateLimiting\LaravelAnalysisRateLimiter;
 use Hamidullo\AILogAnalyzer\Listeners\LogMessageListener;
 use Hamidullo\AILogAnalyzer\Notifications\LogAnalysisNotificationBodyFormatter;
@@ -57,15 +61,22 @@ final class AILogAnalyzerServiceProvider extends ServiceProvider
         $this->app->singleton(AnalysisJobDispatcherInterface::class, QueueAnalysisJobDispatcher::class);
         $this->app->singleton(LogAnalysisNotificationBodyFormatter::class);
         $this->app->singleton(LogEntryAnalysisHandlerInterface::class, LogEntryAnalysisHandler::class);
-
         $this->app->singleton(LogAnalysisCoordinator::class);
+        $this->app->singleton(RecentLogTailReader::class);
+        $this->app->singleton(MigrationBasenameLister::class);
+        $this->app->singleton(DebuggingChatService::class);
 
         $this->app->singleton(AIManager::class, static function ($app): AIManager {
             return new AIManager(
                 $app->make(LogAnalysisCoordinator::class),
                 $app['config'],
+                $app->make(DebuggingChatService::class)
             );
         });
+
+        $this->commands([
+            AiDebuggingChatCommand::class,
+        ]);
     }
 
     public function boot(): void

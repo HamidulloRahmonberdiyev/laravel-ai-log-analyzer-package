@@ -3,15 +3,6 @@
 declare(strict_types=1);
 
 return [
-    /*
-    |--------------------------------------------------------------------------
-    | Master switch (performance)
-    |--------------------------------------------------------------------------
-    |
-    | When false, the package only merges config and does not register log
-    | listeners or jobs — zero runtime overhead beyond Laravel's provider boot.
-    |
-    */
     'enabled' => (bool) env('AI_LOG_ANALYZER_ENABLED', false),
 
     'ai' => [
@@ -27,12 +18,92 @@ return [
             'max_prompt_chars' => (int) env('OPENAI_MAX_PROMPT_CHARS', 12000),
         ],
 
+        'anthropic' => [
+            'api_key' => env('ANTHROPIC_API_KEY'),
+            'model' => env('ANTHROPIC_MODEL', 'claude-3-5-sonnet-20241022'),
+            'base_url' => env('ANTHROPIC_BASE_URL', 'https://api.anthropic.com/v1'),
+            'anthropic_version' => env('ANTHROPIC_VERSION', '2023-06-01'),
+            'max_tokens' => (int) env('ANTHROPIC_MAX_TOKENS', 4096),
+            'timeout' => (int) env('ANTHROPIC_TIMEOUT', 60),
+            'max_prompt_chars' => (int) env('ANTHROPIC_MAX_PROMPT_CHARS', 12000),
+        ],
+
+        'cohere' => [
+            'api_key' => env('COHERE_API_KEY'),
+            'model' => env('COHERE_MODEL', 'command-r-plus'),
+            'base_url' => env('COHERE_BASE_URL', 'https://api.cohere.ai/v1'),
+            'timeout' => (int) env('COHERE_TIMEOUT', 60),
+            'max_prompt_chars' => (int) env('COHERE_MAX_PROMPT_CHARS', 12000),
+        ],
+
+        'gemini' => [
+            'api_key' => env('GEMINI_API_KEY'),
+            'model' => env('GEMINI_MODEL', 'gemini-1.5-flash'),
+            'base_url' => env('GEMINI_BASE_URL', 'https://generativelanguage.googleapis.com/v1beta'),
+            'timeout' => (int) env('GEMINI_TIMEOUT', 60),
+            'max_prompt_chars' => (int) env('GEMINI_MAX_PROMPT_CHARS', 12000),
+        ],
+
+        'mistral' => [
+            'api_key' => env('MISTRAL_API_KEY'),
+            'model' => env('MISTRAL_MODEL', 'mistral-small-latest'),
+            'base_url' => env('MISTRAL_BASE_URL', 'https://api.mistral.ai/v1'),
+            'timeout' => (int) env('MISTRAL_TIMEOUT', 60),
+            'max_prompt_chars' => (int) env('MISTRAL_MAX_PROMPT_CHARS', 12000),
+        ],
+
+        'xai' => [
+            'api_key' => env('XAI_API_KEY'),
+            'model' => env('XAI_MODEL', 'grok-2-latest'),
+            'base_url' => env('XAI_BASE_URL', 'https://api.x.ai/v1'),
+            'timeout' => (int) env('XAI_TIMEOUT', 60),
+            'max_prompt_chars' => (int) env('XAI_MAX_PROMPT_CHARS', 12000),
+        ],
+
         'ollama' => [
             'url' => rtrim((string) env('OLLAMA_URL', 'http://127.0.0.1:11434'), '/'),
             'model' => env('OLLAMA_MODEL', 'phi3'),
+            'api_key' => env('OLLAMA_API_KEY'),
             'timeout' => (int) env('OLLAMA_TIMEOUT', 60),
             'max_prompt_chars' => (int) env('OLLAMA_MAX_PROMPT_CHARS', 12000),
         ],
+
+        'jina' => [
+            'api_key' => env('JINA_API_KEY'),
+            'model' => env('JINA_MODEL', 'gpt-4o-mini'),
+            'base_url' => env('JINA_BASE_URL', ''),
+            'timeout' => (int) env('JINA_TIMEOUT', 60),
+            'max_prompt_chars' => (int) env('JINA_MAX_PROMPT_CHARS', 12000),
+        ],
+
+        'voyageai' => [
+            'api_key' => env('VOYAGEAI_API_KEY'),
+            'model' => env('VOYAGEAI_MODEL', 'gpt-4o-mini'),
+            'base_url' => env('VOYAGEAI_BASE_URL', ''),
+            'timeout' => (int) env('VOYAGEAI_TIMEOUT', 60),
+            'max_prompt_chars' => (int) env('VOYAGEAI_MAX_PROMPT_CHARS', 12000),
+        ],
+
+        'elevenlabs' => [
+            'api_key' => env('ELEVENLABS_API_KEY'),
+            'model' => env('ELEVENLABS_MODEL', 'gpt-4o-mini'),
+            'base_url' => env('ELEVENLABS_BASE_URL', ''),
+            'timeout' => (int) env('ELEVENLABS_TIMEOUT', 60),
+            'max_prompt_chars' => (int) env('ELEVENLABS_MAX_PROMPT_CHARS', 12000),
+        ],
+    ],
+
+    'debugging_chat' => [
+        'enabled' => (bool) env('AI_DEBUG_CHAT_ENABLED', true),
+        'include_recent_log' => (bool) env('AI_DEBUG_CHAT_INCLUDE_LOG', true),
+        'max_log_tail_chars' => (int) env('AI_DEBUG_CHAT_MAX_LOG_CHARS', 8000),
+        'log_paths' => array_values(array_filter(array_map(
+            'trim',
+            explode(',', (string) env('AI_DEBUG_CHAT_LOG_PATHS', storage_path('logs/laravel.log')))
+        ))),
+        'include_migrations' => (bool) env('AI_DEBUG_CHAT_INCLUDE_MIGRATIONS', true),
+        'migrations_path' => env('AI_DEBUG_CHAT_MIGRATIONS_PATH', database_path('migrations')),
+        'max_migration_files' => (int) env('AI_DEBUG_CHAT_MAX_MIGRATION_FILES', 40),
     ],
 
     'telegram' => [
@@ -54,9 +125,6 @@ return [
         'max_per_window' => (int) env('AI_LOG_ANALYZER_RATE_LIMIT_MAX', 1),
     ],
 
-    /*
-    | Log levels (Monolog / Laravel) that trigger analysis.
-    */
     'log_levels' => [
         'error',
         'critical',
@@ -64,9 +132,6 @@ return [
         'emergency',
     ],
 
-    /*
-    | Keys removed from context before sending to AI / Telegram (privacy).
-    */
     'redact_context_keys' => [
         'password',
         'password_confirmation',
@@ -79,9 +144,6 @@ return [
         'credit_card',
     ],
 
-    /*
-    | If any pattern matches the log message, the entry is ignored.
-    */
     'ignore_message_patterns' => [
         '/^\[ai-log-analyzer\]/i',
     ],
