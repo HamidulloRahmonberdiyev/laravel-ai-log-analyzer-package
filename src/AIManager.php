@@ -4,13 +4,18 @@ declare(strict_types=1);
 
 namespace Hamidullo\AILogAnalyzer;
 
+use Hamidullo\AILogAnalyzer\Application\LogAnalysisCoordinator;
+use Illuminate\Contracts\Config\Repository as ConfigRepository;
+use Illuminate\Log\Events\MessageLogged;
+
+/**
+ * Facade-style entry point (Dependency Inversion: consumers may depend on this stable name).
+ */
 final class AIManager
 {
-    /**
-     * @param array<string, mixed> $config
-     */
     public function __construct(
-        private readonly array $config = [],
+        private readonly LogAnalysisCoordinator $coordinator,
+        private readonly ConfigRepository $configRepository,
     ) {
     }
 
@@ -19,6 +24,13 @@ final class AIManager
      */
     public function config(): array
     {
-        return $this->config;
+        $cfg = $this->configRepository->get('ai-log-analyzer', []);
+
+        return is_array($cfg) ? $cfg : [];
+    }
+
+    public function handleMessageLogged(MessageLogged $event): void
+    {
+        $this->coordinator->coordinate($event);
     }
 }

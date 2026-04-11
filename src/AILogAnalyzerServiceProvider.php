@@ -4,6 +4,32 @@ declare(strict_types=1);
 
 namespace Hamidullo\AILogAnalyzer;
 
+use Hamidullo\AILogAnalyzer\Analysis\LogEntryAnalysisHandler;
+use Hamidullo\AILogAnalyzer\Application\Dispatch\QueueAnalysisJobDispatcher;
+use Hamidullo\AILogAnalyzer\Application\Filtering\CompositeLogEventFilter;
+use Hamidullo\AILogAnalyzer\Application\Filtering\EnabledPackageFilter;
+use Hamidullo\AILogAnalyzer\Application\Filtering\LogLevelAllowedFilter;
+use Hamidullo\AILogAnalyzer\Application\Filtering\MessagePatternIgnoreFilter;
+use Hamidullo\AILogAnalyzer\Application\Filtering\SkipMarkerFilter;
+use Hamidullo\AILogAnalyzer\Application\Filtering\TelegramNotificationReadyFilter;
+use Hamidullo\AILogAnalyzer\Application\LogAnalysisCoordinator;
+use Hamidullo\AILogAnalyzer\Contracts\AI\AIProviderFactoryInterface;
+use Hamidullo\AILogAnalyzer\Contracts\Analysis\LogEntryAnalysisHandlerInterface;
+use Hamidullo\AILogAnalyzer\Contracts\Context\ContextExporterInterface;
+use Hamidullo\AILogAnalyzer\Contracts\Context\ContextSanitizerInterface;
+use Hamidullo\AILogAnalyzer\Contracts\Dispatch\AnalysisJobDispatcherInterface;
+use Hamidullo\AILogAnalyzer\Contracts\Filtering\LogEventFilterInterface;
+use Hamidullo\AILogAnalyzer\Contracts\Notification\NotificationSenderInterface;
+use Hamidullo\AILogAnalyzer\Contracts\RateLimit\AnalysisRateLimiterInterface;
+use Hamidullo\AILogAnalyzer\Drivers\AIProviderFactory;
+use Hamidullo\AILogAnalyzer\Infrastructure\Context\DefaultContextSanitizer;
+use Hamidullo\AILogAnalyzer\Infrastructure\Context\SafeContextExporter;
+use Hamidullo\AILogAnalyzer\Infrastructure\RateLimiting\LaravelAnalysisRateLimiter;
+use Hamidullo\AILogAnalyzer\Listeners\LogMessageListener;
+use Hamidullo\AILogAnalyzer\Notifications\LogAnalysisNotificationBodyFormatter;
+use Hamidullo\AILogAnalyzer\Notifications\TelegramNotificationSender;
+use Illuminate\Log\Events\MessageLogged;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 use function config_path;
 
@@ -13,8 +39,32 @@ final class AILogAnalyzerServiceProvider extends ServiceProvider
     {
         $this->mergeConfigFrom(__DIR__ . '/../config/ai-log-analyzer.php', 'ai-log-analyzer');
 
+        $this->app->singleton(LogEventFilterInterface::class, static function (): LogEventFilterInterface {
+            return new CompositeLogEventFilter([
+                new EnabledPackageFilter(),
+                new TelegramNotificationReadyFilter(),
+                new SkipMarkerFilter(),
+                new LogLevelAllowedFilter(),
+                new MessagePatternIgnoreFilter(),
+            ]);
+        });
+
+        $this->app->singleton(ContextExporterInterface::class, SafeContextExporter::class);
+        $this->app->singleton(ContextSanitizerInterface::class, DefaultContextSanitizer::class);
+        $this->app->singleton(AnalysisRateLimiterInterface::class, LaravelAnalysisRateLimiter::class);
+        $this->app->singleton(AIProviderFactoryInterface::class, AIProviderFactory::class);
+        $this->app->singleton(NotificationSenderInterface::class, TelegramNotificationSender::class);
+        $this->app->singleton(AnalysisJobDispatcherInterface::class, QueueAnalysisJobDispatcher::class);
+        $this->app->singleton(LogAnalysisNotificationBodyFormatter::class);
+        $this->app->singleton(LogEntryAnalysisHandlerInterface::class, LogEntryAnalysisHandler::class);
+
+        $this->app->singleton(LogAnalysisCoordinator::class);
+
         $this->app->singleton(AIManager::class, static function ($app): AIManager {
-            return new AIManager((array) $app['config']->get('ai-log-analyzer', []));
+            return new AIManager(
+                $app->make(LogAnalysisCoordinator::class),
+                $app['config'],
+            );
         });
     }
 
@@ -23,5 +73,11 @@ final class AILogAnalyzerServiceProvider extends ServiceProvider
         $this->publishes([
             __DIR__ . '/../config/ai-log-analyzer.php' => config_path('ai-log-analyzer.php'),
         ], 'ai-log-analyzer-config');
+
+        if (! (bool) config('ai-log-analyzer.enabled', false)) {
+            return;
+        }
+
+        Event::listen(MessageLogged::class, LogMessageListener::class);
     }
 }
